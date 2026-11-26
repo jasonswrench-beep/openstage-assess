@@ -33,11 +33,36 @@ yet. `npx tauri icon brand/icons/icon.png` regenerates the whole set, including
 the `.icns`, from the 1024 source, and that is the easier path once the shell
 exists.
 
-## Regenerating by hand
+## Regenerating
 
-The 16 px version is downscaled from 256 rather than rasterised directly,
-because a browser rasterising the SVG straight to 16 px produces an empty
-image. Every other size is rendered at its own size.
+```
+node tools/brand/render-icons.mjs
+```
+
+This draws every PNG here and `icon.ico` from the SVG with the Chrome or Edge
+on the machine (`OPENASSESS_BROWSER` names another browser), and writes nothing
+unless every size checks out as the icon: transparent outer corners, the navy
+tile across nearly all of it, and the orange of the mark. `--check` draws and
+checks without writing. Every size is drawn from the vector at its own size,
+except 16 px, which is reduced from the 256 px drawing by halving, so that the
+clipboard and the tick blur evenly instead of keeping whichever thin strokes
+happen to land on a pixel. The `.ico` holds 16, 24, 32, 48, 64 and 128 as
+32-bit bitmaps and 256 as the same PNG as `256x256.png`.
+
+Then open the files and look at them, on a dark background as well as a light
+one. From 27 October to 25 November 2026 every PNG here, and every frame of the
+`.ico`, was a browser's broken-picture box: a transparent square with a grey
+border and the small torn-page glyph at the top left. A browser draws that for
+an `<img>` whose file failed to load, and it was saved as though it were the
+picture. Any viewer that shows transparency as white showed an empty square.
+How the set was first made is not on record, but the files show this failure. The old
+note here said that a browser drawing the SVG straight to 16 px gave an empty
+image; with the file failing to load, every size was empty, and at 16 px the
+glyph has no room, so that was most likely the same fault. The script hands the
+browser the SVG's own text, so there is no path for it to miss, and stops if
+the picture does not decode. The Tauri shell's icons in
+`packages/app/shell/src-tauri/icons/` were made separately and were always
+right.
 
 Below 24 px the three answer rows merge into a block. The clipboard and
 checkmark silhouette still reads, which is what matters in a taskbar, but it is
