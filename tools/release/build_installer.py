@@ -11,6 +11,8 @@ NODE is the node.exe to carry inside the installer (24.22.3 or later; `packages/
 --node, OPENASSESS_NODE is used, and without that, the Node on the path.
 
 What it does, in order:
+  0. with --sign: refuses unless HEAD is the tag v<RELEASE> and `git status --porcelain` prints nothing, so the tag names the exact
+     commit the signed build came from;
   1. gathers the app's files and the Node into packages/app/shell/src-tauri/resources (prepare.mjs);
   2. builds the window and the installer with Tauri's build (packages/app/shell). The window is given --remap-path-prefix for the user
      folder, the Rust folders and this repository, and the linker is told to name the debug file by its name alone, so no folder name
@@ -197,6 +199,27 @@ def value_after(argv, flag):
     return argv[at + 1]
 
 
+def unsigned_tree_reason():
+    """Why this tree may not be signed, or None. A signed build names its release, so the release tag must point at the exact commit it
+    was built from: HEAD must be the tag v<RELEASE> and nothing may be uncommitted (the author's rule of 17 November 2026; the security
+    review of 2026-12-01 found that this script signed without looking, and every tag up to alpha 29 was made after its build)."""
+    def git(*args):
+        done = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, encoding="utf-8", errors="replace", shell=False)
+        return done.returncode, done.stdout.strip()
+
+    code, tag = git("describe", "--exact-match", "--tags", "HEAD")
+    if code != 0:
+        return f"HEAD carries no tag; commit, tag it v{RELEASE} and push both first (tools/release/README.md)."
+    if tag != f"v{RELEASE}":
+        return f"HEAD is tagged {tag}, not v{RELEASE}; raise RELEASE or check out the release's tag."
+    code, status = git("status", "--porcelain")
+    if code != 0:
+        return "git status could not be read."
+    if status:
+        return "the tree has changes that are not committed:\n" + status
+    return None
+
+
 def main(argv):
     if "--check" in argv:
         problems = check_setup(value_after(argv, "--check"))
@@ -210,6 +233,10 @@ def main(argv):
         fail(f"the Node to carry is not there: {node}")
     say(f"OpenAssess {RELEASE}: building the installer{' and signing it' if sign else ''}.")
     if sign:
+        refusal = unsigned_tree_reason()
+        if refusal:
+            fail("a build is signed only from a clean tree whose commit is the release tag: " + refusal)
+        say(f"  HEAD is v{RELEASE} and nothing is uncommitted")
         sys.path.insert(0, str(SIGN_SCRIPT.parent))
         import sign_windows
         try:
