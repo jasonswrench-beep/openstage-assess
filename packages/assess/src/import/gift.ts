@@ -15,7 +15,7 @@
 import { addFindings, createQuestion, DEFAULT_POINTS, withRecomputedFindings } from "../model/create.ts";
 import { finding, FindingCode, type Finding, type Severity } from "../model/findings.ts";
 import { localId } from "../model/ids.ts";
-import { plainToRich, rich, sanitizeRichText, type RichText } from "../model/richtext.ts";
+import { decodeEntities, plainToRich, rich, sanitizeRichText, type RichText } from "../model/richtext.ts";
 import type { Question, QuestionBody } from "../model/question.ts";
 import { countVerdicts, type Importer, type ImportOptions, type ImportResult, type Orphan, type SourceBlock } from "./types.ts";
 
@@ -213,6 +213,10 @@ function build(chunk: Chunk, ctx: Context): { question?: Question; orphan?: Orph
     }
     text = text.slice(formatted[0].length);
   }
+  // Moodle gives an answer, its feedback and the left side of a pair the question's format, so in an [html] question they are HTML and
+  // their entities are characters: the exporter writes `&lt;img&gt;` there for the words <img> (the security review of 2026-12-01, A7).
+  // Their words are kept as words. An accepted answer and the right side of a pair are plain text in Moodle in any format.
+  const inFormat = (words: string): string => (format === "html" ? decodeEntities(words) : words);
 
   const braces = groups(text);
   if (braces.length === 0) {
@@ -311,7 +315,7 @@ function build(chunk: Chunk, ctx: Context): { question?: Question; orphan?: Orph
       if (entries.some((e) => e.marker !== "=" || !e.text.includes("->"))) return unsupported("A matching question has a pair marked with = for every line, and this has a line that is not one.");
       const pairs = entries.map((e) => {
         const at = e.text.indexOf("->");
-        return { left: giftUnescape(e.text.slice(0, at)).trim(), right: giftUnescape(e.text.slice(at + 2)).trim() };
+        return { left: inFormat(giftUnescape(e.text.slice(0, at))).trim(), right: giftUnescape(e.text.slice(at + 2)).trim() };
       });
       if (pairs.length < 2 || pairs.some((x) => x.left === "" && x.right === "")) return unsupported("A matching question needs at least two pairs, each with something on a side.");
       type = "matching";
@@ -370,12 +374,12 @@ function build(chunk: Chunk, ctx: Context): { question?: Question; orphan?: Orph
       }
       type = multiple ? "multipleResponse" : "multipleChoice";
       const options = entries.map((e, i) => {
-        const optionText = giftUnescape(e.text).trim();
+        const optionText = inFormat(giftUnescape(e.text)).trim();
         return {
           id: localId("o", i),
           content: plainToRich(optionText === "" ? "(missing)" : optionText),
           correct: isRight(e),
-          ...(e.feedback !== "" ? { feedback: plainToRich(giftUnescape(e.feedback)) } : {}),
+          ...(e.feedback !== "" ? { feedback: plainToRich(inFormat(giftUnescape(e.feedback))) } : {}),
         };
       });
       if (entries.some((e) => giftUnescape(e.text).trim() === "")) note(FindingCode.EmptyOption, "error", "An answer has no text. It is kept as (missing), and the question needs fixing.");

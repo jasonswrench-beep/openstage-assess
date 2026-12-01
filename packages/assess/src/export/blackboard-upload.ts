@@ -19,6 +19,7 @@
 
 import { hasUsableKey } from "../quality/answer-key.ts";
 import { isChoice, isFillInBlank, isMultipleResponse, isOrdering, isShortAnswer, isTrueFalse, type Question } from "../model/question.ts";
+import { escapeHtml } from "../model/richtext.ts";
 import type { ExportResult, ReportItem } from "./types.ts";
 import { buildReport, exportable, hasText, keyProblem, lossNotes, newLosses, plainText, plural, safeName, TYPE_NAMES } from "./text.ts";
 
@@ -36,6 +37,17 @@ const FILE_SIZE = 250;
 
 /** Whitespace of any kind, a tab and a line break included, as one space. A tab or a line break inside a field would end it. */
 const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/** What `decodeEntities` reads as a character. Words that hold one are escaped too, so that they come back as the same words. */
+const ENTITY = /&(?:#x?[0-9a-fA-F]+|[a-zA-Z]+);/;
+
+/**
+ * A text Blackboard shows (the question, an answer, a side of a pair, an item, a sample answer), escaped as HTML when it holds a < or an
+ * entity. Blackboard shows these as HTML, so the words `<img src=x onerror=...>`, written by an author or held as words by a shared
+ * bank, were a live tag in the course (the security review of 2026-12-01, A7). The reader here undoes it in the same fields. An
+ * accepted answer is not escaped: Blackboard compares it with what a student types. Every other text is written as it was.
+ */
+const shown = (text: string): string => (text.includes("<") || ENTITY.test(text) ? escapeHtml(text) : text);
 
 interface Planned {
   item: ReportItem;
@@ -69,7 +81,7 @@ function plan(question: Question, position: number): Planned {
   const notes: string[] = [];
   let asType: string | undefined;
 
-  const text = (value: Parameters<typeof plainText>[0]): string => flat(plainText(value, question, losses, false));
+  const text = (value: Parameters<typeof plainText>[0]): string => shown(flat(plainText(value, question, losses, false)));
   const stem = text(question.stem);
   if (stem === "") return leftOut("It has no question text once it is written as plain text.");
 
@@ -126,7 +138,7 @@ function plan(question: Question, position: number): Planned {
     const body = question.body as { pairs: Array<{ left: Parameters<typeof plainText>[0]; right: string }>; distractors?: string[] };
     if (body.pairs.length < 2) return leftOut(`It has ${body.pairs.length} pair${body.pairs.length === 1 ? "" : "s"}, and a matching question needs at least two.`);
     if (body.pairs.length > MAX_ANSWERS) return leftOut(`It has ${body.pairs.length} pairs, and Blackboard takes at most ${MAX_ANSWERS}.`);
-    const pairs = body.pairs.map((p) => ({ left: text(p.left), right: flat(p.right) }));
+    const pairs = body.pairs.map((p) => ({ left: text(p.left), right: shown(flat(p.right)) }));
     if (pairs.some((p) => p.left === "" || p.right === "")) return leftOut("One of its pairs has nothing on one side, and nothing is guessed to fill it.");
     fields = ["MAT", stem];
     for (const p of pairs) fields.push(p.left, p.right);

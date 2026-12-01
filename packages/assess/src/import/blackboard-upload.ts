@@ -23,7 +23,7 @@ import { addFindings, createQuestion, DEFAULT_POINTS, withRecomputedFindings } f
 import { finding, FindingCode, type Finding, type Severity } from "../model/findings.ts";
 import { localId } from "../model/ids.ts";
 import type { Question, QuestionBody } from "../model/question.ts";
-import { isBlankText, plainToRich } from "../model/richtext.ts";
+import { decodeEntities, isBlankText, plainToRich } from "../model/richtext.ts";
 import { unreadObjectFindings } from "../model/unread-objects.ts";
 import { decodeTableText } from "./table-csv.ts";
 import { countVerdicts, type Importer, type ImportOptions, type ImportResult, type Orphan, type SourceBlock } from "./types.ts";
@@ -167,7 +167,10 @@ function build(row: Row, ctx: Ctx): Built {
   const rest = row.fields.slice(2);
   const findings: Finding[] = [];
   const note = (code: string, severity: Severity, message: string): void => void findings.push(finding(code, severity, message));
-  const stem = plainToRich(stemText === "" ? "(no question text in the source)" : stemText);
+  // Blackboard shows the question, an answer, a side of a pair, an item and a sample answer as HTML, so an entity in them is the
+  // character it names; the exporter writes `&lt;img&gt;` there for the words <img> (the security review of 2026-12-01, A7). An
+  // accepted answer is compared with what is typed, and is read as written.
+  const stem = plainToRich(stemText === "" ? "(no question text in the source)" : decodeEntities(stemText));
   if (stemText === "") note(FindingCode.EmptyStem, "error", "The row has no question text. It is kept as (no question text in the source), and the question needs fixing.");
 
   const finish = (kind: Question["type"], body: QuestionBody, more: Finding[] = []): Built => {
@@ -209,7 +212,7 @@ function build(row: Row, ctx: Ctx): Built {
     const bad = pairs.find((p) => p.word !== "correct" && p.word !== "incorrect");
     if (bad) return unsupported(`The word after the answer "${quoted(bad.text)}" is "${quoted(bad.word)}", which is neither correct nor incorrect, and nothing is guessed about which answers are right.`);
     if (pairs.some((p) => p.text === "")) note(FindingCode.EmptyOption, "error", "An answer has no text. It is kept as (missing), and the question needs fixing.");
-    const options = pairs.map((p, i) => ({ id: localId("o", i), content: plainToRich(p.text === "" ? "(missing)" : p.text), correct: p.word === "correct" }));
+    const options = pairs.map((p, i) => ({ id: localId("o", i), content: plainToRich(p.text === "" ? "(missing)" : decodeEntities(p.text)), correct: p.word === "correct" }));
     const right = options.filter((o) => o.correct).length;
     if (right === 0) note(FindingCode.UnreadContent, "warn", "No answer is marked correct, so no answer is read as the key. Nothing was guessed.");
     if (type === "MC") {
@@ -238,20 +241,20 @@ function build(row: Row, ctx: Ctx): Built {
     const pairs: Array<{ left: string; right: string }> = [];
     for (let i = 0; i < rest.length; i += 2) pairs.push({ left: rest[i] as string, right: flat(rest[i + 1] as string) });
     if (pairs.some((p) => p.left === "" || p.right === "")) return unsupported("A pair has nothing on one side, and nothing is guessed to fill it.");
-    return finish("matching", { shuffle: true, distractors: [], pairs: pairs.map((p, i) => ({ id: localId("p", i), left: plainToRich(p.left), right: p.right })) });
+    return finish("matching", { shuffle: true, distractors: [], pairs: pairs.map((p, i) => ({ id: localId("p", i), left: plainToRich(decodeEntities(p.left)), right: decodeEntities(p.right) })) });
   }
 
   if (type === "ORD") {
     const items = rest.filter((w) => w !== "");
     if (items.length < 2) return unsupported("An ordering question has at least two items, in the right order.");
     if (items.length !== rest.length) return unsupported("An item has no text, and nothing is guessed to fill it.");
-    return finish("ordering", { items: items.map((w, n) => ({ id: localId("i", n), content: plainToRich(w), position: n + 1 })) });
+    return finish("ordering", { items: items.map((w, n) => ({ id: localId("i", n), content: plainToRich(decodeEntities(w)), position: n + 1 })) });
   }
 
   if (type === "ESS") {
     const sample = rest[0] ?? "";
     if (rest.length > 1) note(FindingCode.UnreadContent, "warn", `${plural(rest.length - 1, "field after the sample answer was", "fields after the sample answer were")} not read: "${quoted(rest.slice(1).join(" | "))}".`);
-    return finish("essay", sample !== "" ? { modelAnswer: plainToRich(sample) } : {});
+    return finish("essay", sample !== "" ? { modelAnswer: plainToRich(decodeEntities(sample)) } : {});
   }
 
   return unsupported(KEPT_TYPES[type] ?? `A question of the type "${quoted(type)}" is not one this reads.`);

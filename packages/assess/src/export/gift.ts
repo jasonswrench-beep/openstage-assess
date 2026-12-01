@@ -109,7 +109,12 @@ function plan(question: Question, position: number): Planned {
   // vanished from the file and its answers were left as a block with no question; and a text that begins [html], [plain], [moodle] or
   // [markdown] has the tag taken for the format and lost. A [plain] tag in front is read as the format, and the text keeps what it had.
   const needsFormatTag = !formatted && /^\s*(?:\/\/|\[(?:html|plain|markdown|moodle)\])/i.test(stemText);
-  const stemWritten = needsFormatTag ? `[plain]${stemText}` : stemText;
+  // The words of every part Moodle shows in the question's format: the stem, the answers and their feedback, the left side of a pair
+  // and the general feedback (an accepted answer and the right side of a pair are plain text in Moodle whatever the format). With no
+  // tag Moodle reads them in its own format, which is HTML, so words such as `<img src=x onerror=...>` that an author wrote as words, or
+  // that a shared bank held as words, became a live tag in the LMS (the security review of 2026-12-01, A7). A question with a < in any
+  // of them is marked [plain], which Moodle shows as written, and so does the reader here.
+  const shown: string[] = [stem];
   // A title that is only the start of the question text, which is what an untitled question is given, says nothing the text
   // does not, and Moodle makes the same name from the text. Only a title someone wrote is written.
   const automatic = question.title === titleFromStem(titleText(question.stem));
@@ -123,8 +128,14 @@ function plan(question: Question, position: number): Planned {
   }
 
   const lines: string[] = [];
-  const answer = (marker: "=" | "~", text: string, feedback?: string, weight?: string): string =>
-    `${marker}${weight ? `%${weight}%` : ""}${giftEscape(text)}${feedback ? `#${giftEscape(feedback)}` : ""}`;
+  // Beside an [html] stem, an answer and its feedback are read as HTML too (Moodle gives them the question's format, and the reader here
+  // does the same), so their words are escaped as the HTML they will be read as, like the general feedback. An accepted answer is not:
+  // Moodle compares it with what is typed, as plain text.
+  const answer = (marker: "=" | "~", text: string, feedback?: string, weight?: string, inFormat = true): string => {
+    const asHtml = (words: string): string => (formatted && inFormat ? escapeHtml(words) : words);
+    if (inFormat) shown.push(text, feedback ?? "");
+    return `${marker}${weight ? `%${weight}%` : ""}${giftEscape(asHtml(text))}${feedback ? `#${giftEscape(asHtml(feedback))}` : ""}`;
+  };
 
   if (isChoice(question) || isMultipleResponse(question)) {
     const options = question.body.options;
@@ -173,7 +184,7 @@ function plan(question: Question, position: number): Planned {
     if (cleaned.length === 0) return leftOut("It has no accepted answer, and nothing is guessed.");
     if (cleaned.some((a) => a.includes(ARROW))) return leftOut(ARROW_REASON);
     if (cleaned.some((a) => WEIGHT_AT_START.test(a))) return leftOut(WEIGHT_REASON);
-    for (const a of cleaned) lines.push(answer("=", a));
+    for (const a of cleaned) lines.push(answer("=", a, undefined, undefined, false));
     if (caseSensitive) notes.push("Upper and lower case count in this question, and GIFT cannot say so.");
   } else if (question.type === "matching") {
     // Found by a tester of fields: a matching question that keeps its answers in a fixed order came back mixed up, and nothing said so.
@@ -184,7 +195,10 @@ function plan(question: Question, position: number): Planned {
     if (pairs.some((p) => p.left === "" || p.right === "")) return leftOut("One of its pairs has nothing on one side, and nothing is guessed to fill it.");
     if (pairs.some((p) => p.left.includes(ARROW) || p.right.includes(ARROW))) return leftOut(ARROW_REASON);
     if (pairs.some((p) => WEIGHT_AT_START.test(p.left))) return leftOut(WEIGHT_REASON);
-    for (const p of pairs) lines.push(`=${giftEscape(p.left)} -> ${giftEscape(p.right)}`);
+    for (const p of pairs) {
+      shown.push(p.left);
+      lines.push(`=${giftEscape(formatted ? escapeHtml(p.left) : p.left)} -> ${giftEscape(p.right)}`);
+    }
     if ((body.distractors ?? []).length > 0) notes.push(`${plural((body.distractors ?? []).length, "spare answer", "spare answers")} cannot be carried: GIFT matching has none.`);
   } else if (question.type === "numeric") {
     const body = question.body as { mode: string; value?: number; min?: number; max?: number; tolerance?: number; units?: string };
@@ -208,6 +222,7 @@ function plan(question: Question, position: number): Planned {
     // The format tag of the question text applies to its feedback too, and the importer reads it so: a plain note written beside an HTML stem
     // was read as HTML ("Use the <script> tag" came back "Use the"). It is escaped as the HTML it will be read as.
     const general = plainText(question.feedback.general, question, losses, true);
+    shown.push(general);
     lines.push(`####${giftEscape(formatted ? escapeHtml(general) : general)}`);
   }
 
@@ -216,6 +231,7 @@ function plan(question: Question, position: number): Planned {
   if (losses.breaks) notes.push("Paragraph breaks in an answer became spaces.");
   notes.push(...lossNotes(losses, "Moodle"));
 
+  const stemWritten = !formatted && (needsFormatTag || shown.some((t) => t.includes("<"))) ? `[plain]${stemText}` : stemText;
   const head = `${title === "" ? "" : `::${giftEscape(title)}:: `}${stemWritten} `;
   const block = lines.length === 0 ? `${head}{}` : `${head}{\n${lines.join("\n")}\n}`;
   return { item: { ...base, outcome: notes.length > 0 ? "exportedWithLosses" : "exported", ...(asType ? { asType } : {}), notes }, block };

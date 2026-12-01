@@ -15,11 +15,13 @@
  *
  * Text is written as plain text. The one place the format says how to carry formatting is the question text, which takes HTML
  * when the third cell says HTML, and that is used when a stem has formatting; options and feedback become plain text and the
- * check says so. A picture or an equation cannot go in the file and is written into the text as a marker.
+ * check says so. A picture or an equation cannot go in the file and is written into the text as a marker. A text Brightspace shows
+ * that holds a < is written as HTML, escaped, so that its words cannot be read as a tag (`shownCells`).
  */
 
 import { hasUsableKey } from "../quality/answer-key.ts";
 import { isChoice, isFillInBlank, isMultipleResponse, isOrdering, isShortAnswer, isTrueFalse, titleFromStem, type Question } from "../model/question.ts";
+import { escapeHtml } from "../model/richtext.ts";
 import { titleText } from "../model/table.ts";
 import type { ExportResult, ReportItem } from "./types.ts";
 import { buildReport, exportable, FORMATTING, hasText, htmlText, keyProblem, lossNotes, newLosses, plainText, plural, safeName, TYPE_NAMES } from "./text.ts";
@@ -31,9 +33,17 @@ export const D2L_CSV_LABEL = "Brightspace (D2L) Question Library, CSV";
 const MIN_POINTS = 1;
 const MAX_POINTS = 100;
 
-type Row = [string, string, string];
+type Row = string[];
 
 const row = (a: string, b = "", c = ""): Row => [a, b, c];
+
+/**
+ * The cells for a text Brightspace shows: the words, or, when they hold a <, the words escaped as HTML with the word HTML after them.
+ * Brightspace can read a text cell as HTML, and the words `<img src=x onerror=...>` written as they are, by an author or in a shared
+ * bank, would be a live tag if it did (the security review of 2026-12-01, A7). Written as HTML they are the same words whichever way
+ * it reads them, and the reader here reads them back as those words. Every other text is written as it was.
+ */
+const shownCells = (text: string): string[] => (text.includes("<") ? [escapeHtml(text), "HTML"] : [text]);
 
 /**
  * Quoted whenever it holds a comma, a quote or a line break, or begins or ends with a space. A quote inside is doubled. A cell that
@@ -44,7 +54,8 @@ function csvCell(value: string): string {
   return /[",\r\n]/.test(value) || /^\s|\s$/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-const csvLine = (cells: readonly string[]): string => cells.map(csvCell).join(",");
+/** A row of at least three cells, as the template's rows have; an Option or a Choice written as HTML has a fourth, which says so. */
+const csvLine = (cells: readonly string[]): string => [...cells, ...Array<string>(Math.max(0, 3 - cells.length)).fill("")].map(csvCell).join(",");
 
 interface Planned {
   item: ReportItem;
@@ -89,7 +100,7 @@ function plan(question: Question, position: number): Planned {
 
   const rows: Row[] = [];
   const questionText = (): Row => {
-    if (!formatted) return row("QuestionText", stem);
+    if (!formatted) return ["QuestionText", ...shownCells(stem)];
     // Brightspace reads the question text as HTML when the third cell says so. A break inside would end the cell in a
     // spreadsheet program, so the markup is written on one line. A picture or an equation in it is a marker, and counted.
     const html = htmlText(question.stem, question, losses).replace(/(?<!\s)\s*\n\s*/g, " ");
@@ -124,10 +135,10 @@ function plan(question: Question, position: number): Planned {
       // people report that the display name for the second is not accepted and the question comes in with the default. All or nothing
       // is that default, so it comes out the same either way; the token is written the way the importer is reported to read it.
       rows.push(row("Scoring", question.body.partialCredit ? "RightMinusWrong" : "AllOrNothing"));
-      options.forEach((o, i) => rows.push(row("Option", o.correct ? "1" : "0", texts[i] as string)));
+      options.forEach((o, i) => rows.push(["Option", o.correct ? "1" : "0", ...shownCells(texts[i] as string)]));
     } else {
       head("MC");
-      options.forEach((o, i) => rows.push(row("Option", o.correct ? "100" : "0", texts[i] as string)));
+      options.forEach((o, i) => rows.push(["Option", o.correct ? "100" : "0", ...shownCells(texts[i] as string)]));
     }
     if (options.some((o) => o.feedback && hasText(o.feedback))) notes.push("Feedback on a single answer cannot be carried: the file has one feedback entry for a question.");
     if (!question.body.shuffle || options.some((o) => o.fixedPosition)) {
@@ -165,7 +176,7 @@ function plan(question: Question, position: number): Planned {
     if (items.length < 2) return leftOut("It has fewer than two items to put in order.");
     head("O");
     // The items are written in the right order. The text of an item goes in the second cell, as Brightspace's guide says.
-    for (const t of texts) rows.push(row("Item", t));
+    for (const t of texts) rows.push(["Item", ...shownCells(t)]);
   } else if (question.type === "matching") {
     // Found by a tester of fields: a matching question that keeps its answers in a fixed order came back mixed up, and nothing said so.
     if ((question.body as { shuffle?: boolean }).shuffle === false) notes.push("This matching question keeps its answers in a fixed order, and Brightspace cannot say so. Its own setting for mixing the answers applies.");
@@ -174,7 +185,7 @@ function plan(question: Question, position: number): Planned {
     const pairs = body.pairs.map((p) => ({ left: plainText(p.left, question, losses, false), right: flat(p.right) }));
     if (pairs.some((p) => p.left === "" || p.right === "")) return leftOut("One of its pairs has nothing on one side, and nothing is guessed to fill it.");
     head("M");
-    pairs.forEach((p, i) => rows.push(row("Choice", String(i + 1), p.left)));
+    pairs.forEach((p, i) => rows.push(["Choice", String(i + 1), ...shownCells(p.left)]));
     pairs.forEach((p, i) => rows.push(row("Match", String(i + 1), p.right)));
     const spare = (body.distractors ?? []).filter((d) => d.trim() !== "").length;
     if (spare > 0) notes.push(`${plural(spare, "spare answer", "spare answers")} cannot be carried: a match in the file belongs to a choice, and a spare one belongs to none. The question is easier without ${spare === 1 ? "it" : "them"}.`);
@@ -189,7 +200,7 @@ function plan(question: Question, position: number): Planned {
 
   // The feedback: Brightspace's file has one entry for a question, which is the general note.
   if (question.feedback.general && hasText(question.feedback.general)) {
-    rows.push(row("Feedback", plainText(question.feedback.general, question, losses, false)));
+    rows.push(["Feedback", ...shownCells(plainText(question.feedback.general, question, losses, false))]);
   }
   if ((question.feedback.correct && hasText(question.feedback.correct)) || (question.feedback.incorrect && hasText(question.feedback.incorrect))) {
     notes.push("Feedback for a right answer and for a wrong one cannot be carried: the file has one feedback entry for a question.");
