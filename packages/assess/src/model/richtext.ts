@@ -181,6 +181,14 @@ export interface SanitizeResult {
   html: string;
   removedTags: string[];
   removedAttributes: string[];
+  /**
+   * Markup that is not a tag and was taken out or made into words: a comment, a `<!...>` declaration, and the start of a tag that is
+   * never closed, which is kept as its words. None of them is in `removedTags`, so an importer's list of tags is what it was; they
+   * are here so that a caller can tell that the text changed (the security review of 2026-12-01: a comment the sanitiser read as one
+   * comment and a browser ends early, `<!--><img onerror=...>-->`, was dropped without being counted, and an opened bank kept the
+   * raw text because nothing said it had been cleaned).
+   */
+  removedMarkup: string[];
 }
 
 export interface Token {
@@ -188,7 +196,12 @@ export interface Token {
   name?: string;
   attrs?: Record<string, string>;
   text?: string;
+  /** A `comment` token that was a `<!...>` declaration and not a comment; a `text` token that began as a tag and never closed. */
+  markup?: "declaration" | "unclosed";
 }
+
+/** The start of a tag, an end tag, a comment, a declaration or a processing instruction, as opposed to a `<` in prose ("a < b"). */
+const TAG_START = /^<[A-Za-z/!?]/;
 
 export function tokenize(input: string): Token[] {
   const tokens: Token[] = [];
@@ -211,12 +224,14 @@ export function tokenize(input: string): Token[] {
     if (input.startsWith("<!", lt)) {
       const end = input.indexOf(">", lt);
       i = end === -1 ? input.length : end + 1;
+      tokens.push({ kind: "comment", markup: "declaration" });
       continue;
     }
 
     const end = input.indexOf(">", lt);
     if (end === -1) {
-      tokens.push({ kind: "text", text: input.slice(lt) });
+      const rest = input.slice(lt);
+      tokens.push(TAG_START.test(rest) ? { kind: "text", text: rest, markup: "unclosed" } : { kind: "text", text: rest });
       break;
     }
     const raw = input.slice(lt + 1, end).trim();
@@ -257,6 +272,7 @@ export function tokenize(input: string): Token[] {
 export function sanitizeRichText(input: string): SanitizeResult {
   const removedTags = new Set<string>();
   const removedAttributes = new Set<string>();
+  const removedMarkup = new Set<string>();
   const out: string[] = [];
   const open: string[] = [];
   let skipDepth = 0;
@@ -271,8 +287,10 @@ export function sanitizeRichText(input: string): SanitizeResult {
 
     switch (token.kind) {
       case "comment":
+        removedMarkup.add(token.markup === "declaration" ? "declaration" : "comment");
         break;
       case "text": {
+        if (token.markup === "unclosed") removedMarkup.add("unclosed tag");
         const text = token.text ?? "";
         if (text.length > 0) out.push(escapeHtml(decodeEntities(text)));
         break;
@@ -331,6 +349,7 @@ export function sanitizeRichText(input: string): SanitizeResult {
     html: out.join(""),
     removedTags: [...removedTags].sort(),
     removedAttributes: [...removedAttributes].sort(),
+    removedMarkup: [...removedMarkup].sort(),
   };
 }
 
@@ -400,9 +419,11 @@ export function mathPlaceholder(ref: string): string {
  * marked "plain" are left alone: that content is literal text, not markup, and
  * whoever renders it is responsible for escaping it.
  */
-export function sanitizeDeep<T>(value: T): { value: T; removedTags: string[]; removedAttributes: string[] } {
+export function sanitizeDeep<T>(value: T): { value: T; removedTags: string[]; removedAttributes: string[]; removedMarkup: string[]; changed: boolean } {
   const removedTags = new Set<string>();
   const removedAttributes = new Set<string>();
+  const removedMarkup = new Set<string>();
+  let changed = false;
 
   const walk = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(walk);
@@ -413,6 +434,8 @@ export function sanitizeDeep<T>(value: T): { value: T; removedTags: string[]; re
       const result = sanitizeRichText(record["content"]);
       for (const tag of result.removedTags) removedTags.add(tag);
       for (const attribute of result.removedAttributes) removedAttributes.add(attribute);
+      for (const markup of result.removedMarkup) removedMarkup.add(markup);
+      if (result.html !== record["content"]) changed = true;
       return { ...record, content: result.html };
     }
 
@@ -425,6 +448,8 @@ export function sanitizeDeep<T>(value: T): { value: T; removedTags: string[]; re
     value: walk(value) as T,
     removedTags: [...removedTags],
     removedAttributes: [...removedAttributes],
+    removedMarkup: [...removedMarkup],
+    changed,
   };
 }
 

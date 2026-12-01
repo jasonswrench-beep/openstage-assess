@@ -57,7 +57,9 @@ export function exportable<T extends Question>(questions: readonly T[]): readonl
   /** The question with any formatting or MathML outside the closed subset taken out, or the same question when there was none. */
   const safe = (q: T): [T, boolean] => {
     const sanitized = sanitizeDeep(q);
-    let next = sanitized.removedTags.length + sanitized.removedAttributes.length > 0 ? sanitized.value : q;
+    // Whenever the cleaned text differs, not only when a tag or an attribute was counted: a comment or an unclosed tag is taken
+    // out without one (the security review of 2026-12-01).
+    let next = sanitized.changed ? sanitized.value : q;
     const math = Array.isArray(next?.math) ? cleanMathList(next.math) : { list: [], changed: 0 };
     if (math.changed > 0) next = { ...next, math: math.list };
     return [next, next !== q];

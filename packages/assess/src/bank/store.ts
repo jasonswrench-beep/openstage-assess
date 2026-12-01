@@ -351,8 +351,11 @@ export class Bank {
         // A bank can come from a colleague, a publisher or a shared folder, so its questions are cleaned as they are read, with the
         // same sanitiser that creating and editing a question use, and their equations with the same list the window draws from
         // (the security review of 2026-11-13). A question that holds nothing to take out is kept exactly as it was read.
+        // What decides is whether the cleaned text differs, and not whether a tag or an attribute was counted: a comment that a
+        // browser ends early (`<!--><img src=x onerror=...>-->`) and a tag left open at the end of a field were taken out or made
+        // into words without a count, so the raw text was kept and an exporter wrote it for an LMS to show (the review of 2026-12-01).
         const sanitized = sanitizeDeep(migratedQuestion);
-        const formattingRemoved = sanitized.removedTags.length + sanitized.removedAttributes.length > 0;
+        const formattingRemoved = sanitized.changed;
         let moved = formattingRemoved ? sanitized.value : migratedQuestion;
         const mathList =
           moved !== null && typeof moved === "object" && Array.isArray((moved as Record<string, unknown>)["math"])

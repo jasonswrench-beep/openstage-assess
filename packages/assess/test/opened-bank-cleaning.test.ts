@@ -18,11 +18,12 @@ import { exportMoodleXml } from "../src/export/moodle-xml.ts";
 import { exportOpenStageSpreadsheet } from "../src/export/openstage-spreadsheet.ts";
 import { exportQti12 } from "../src/export/qti12.ts";
 import { exportQti21 } from "../src/export/qti21.ts";
+import { exportQti30 } from "../src/export/qti30.ts";
 import type { ExportResult } from "../src/export/types.ts";
 import { MATHML_NS } from "../src/model/mathml.ts";
 import { createQuestion } from "../src/model/create.ts";
 import type { Question } from "../src/model/question.ts";
-import { mathPlaceholder, plainToRich, rich } from "../src/model/richtext.ts";
+import { mathPlaceholder, plainToRich, rich, sanitizeRichText } from "../src/model/richtext.ts";
 
 const AT = "2026-01-01T00:00:00.000Z";
 const M = (inside: string): string => `<math xmlns="${MATHML_NS}">${inside}</math>`;
@@ -161,5 +162,71 @@ describe("every exporter, handed a question that never went through a bank", () 
     const before = JSON.stringify(q);
     for (const [, run] of EXPORTERS) run([q]);
     assert.equal(JSON.stringify(q), before, "no exporter changed the question it was given");
+  });
+});
+
+/**
+ * Markup the sanitiser took out or made into words without counting it, so the bank kept the raw text and an exporter wrote it (the
+ * security review of 2026-12-01). The sanitiser reads `<!-->` as the start of a comment that runs to the next `-->`; a browser ends
+ * the comment at once, so what the sanitiser took for a comment is a live tag in an LMS. A tag never closed was escaped into words,
+ * and the escaped words were thrown away because nothing had been counted.
+ */
+describe("a bank whose question holds a comment a browser ends early, or a tag never closed", () => {
+  const STEMS: Array<[string, string]> = [
+    ["a comment that a browser ends at <!-->", "<p>Which planet is largest?<!--><img src=x onerror=alert(1)>--></p>"],
+    ["a comment that a browser ends at --!>", "<p>Which planet is largest?<!-- --!><img src=x onerror=alert(1)> --></p>"],
+    ["a tag left open at the end of the field", "<p>Which planet is largest?</p><img src=x onerror=alert(1)//"],
+    ["a declaration", "<p>Which planet is largest?</p><!DOCTYPE html><img src=x onerror=alert(1)//"],
+  ];
+  /**
+   * Live markup in a file that carries HTML. The tag left open is kept as its words, escaped (`&lt;img src=x onerror=...`), which a
+   * browser shows as text, so what is looked for is the tag and not the word onerror.
+   */
+  const LIVE = [/<img/i, /<!--/, /<!doctype/i];
+
+  for (const [what, stem] of STEMS) {
+    // The equation goes first: after the stem, the `>` of its paragraph closed the tag the stem leaves open.
+    const hostile = { ...cleanQuestion(), stem: { format: "rich", content: `<p>${mathPlaceholder("e1")}</p>${stem}` } } as Question;
+    const opened = Bank.fromBytes(bankWith(hostile));
+    const question = opened.bank.sortedQuestions()[0] as Question;
+
+    test(`${what}: opens, made harmless, and the report counts the question`, () => {
+      assert.deepEqual(opened.report.cleaned, { questions: 1 });
+      assert.match(question.stem.content, /Which planet is largest\?/);
+      for (const pattern of LIVE) assert.doesNotMatch(question.stem.content, pattern, `${pattern} is still live in the stem`);
+      const again = Bank.fromBytes(opened.bank.toBytes({ at: AT }));
+      assert.equal(again.report.cleaned, undefined, "saved and opened again, there is nothing more to clean");
+      assert.deepEqual(again.bank.get(question.id), question);
+    });
+
+    for (const [name, run] of [
+      ["Moodle XML", (q: Question[]) => exportMoodleXml(q, { name: "Probe" })],
+      ["QTI 1.2", (q: Question[]) => exportQti12(q, { name: "Probe" })],
+      ["QTI 2.1", (q: Question[]) => exportQti21(q, { name: "Probe" })],
+      ["QTI 3.0", (q: Question[]) => exportQti30(q, { name: "Probe" })],
+      ["Common Cartridge", (q: Question[]) => exportCommonCartridge(q, { name: "Probe" })],
+    ] as const) {
+      test(`${what}: ${name} writes no live tag or event attribute, from the opened bank or handed the question directly`, () => {
+        for (const q of [question, hostile]) {
+          const text = textOf(run([q]));
+          assert.match(text, /Which planet is largest/);
+          for (const pattern of LIVE) assert.doesNotMatch(text, pattern, `${name} wrote ${pattern}`);
+        }
+      });
+    }
+  }
+
+  test("the sanitiser names what it took out that is not a tag, and leaves the list of tags as it was", () => {
+    assert.deepEqual(sanitizeRichText("<p>a<!-- note -->b</p>").removedMarkup, ["comment"]);
+    assert.deepEqual(sanitizeRichText("<p>a</p><!DOCTYPE html>").removedMarkup, ["declaration"]);
+    const open = sanitizeRichText("<p>a</p><img src=x onerror=alert(1)//");
+    assert.deepEqual(open.removedMarkup, ["unclosed tag"]);
+    assert.deepEqual(open.removedTags, []);
+    assert.equal(open.html, "<p>a</p>&lt;img src=x onerror=alert(1)//", "the words are kept, escaped");
+  });
+
+  test("a < in prose is words and not an unclosed tag, and text with nothing to take out names nothing", () => {
+    assert.deepEqual(sanitizeRichText("<p>2 < 3</p>").removedMarkup, []);
+    assert.deepEqual(sanitizeRichText("<p>Plain <b>bold</b></p>").removedMarkup, []);
   });
 });
