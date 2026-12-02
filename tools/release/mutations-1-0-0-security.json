@@ -1,0 +1,72 @@
+[
+  {
+    "label": "S1 a bank opened with a comment that hides a tag is not counted as cleaned, so the cleaned text is not kept",
+    "file": "packages/assess/src/bank/store.ts",
+    "from": "const formattingRemoved = sanitized.changed;",
+    "to": "const formattingRemoved = sanitized.removedTags.length + sanitized.removedAttributes.length > 0;",
+    "tests": ["packages/assess/test/opened-bank-cleaning.test.ts"]
+  },
+  {
+    "label": "S2 an exporter handed the question directly keeps the raw text when only a comment was taken out",
+    "file": "packages/assess/src/export/text.ts",
+    "from": "let next = sanitized.changed ? sanitized.value : q;",
+    "to": "let next = sanitized.removedTags.length + sanitized.removedAttributes.length > 0 ? sanitized.value : q;",
+    "tests": ["packages/assess/test/opened-bank-cleaning.test.ts"]
+  },
+  {
+    "label": "S3 a field counts as changed only when a tag was taken out of it",
+    "file": "packages/assess/src/model/richtext.ts",
+    "from": "if (result.html !== record[\"content\"]) changed = true;",
+    "to": "if (result.removedTags.length > 0) changed = true;",
+    "tests": ["packages/assess/test/opened-bank-cleaning.test.ts"]
+  },
+  {
+    "label": "S4 an unclosed tag is kept as words without being reported",
+    "file": "packages/assess/src/model/richtext.ts",
+    "from": "if (token.markup === \"unclosed\") removedMarkup.add(\"unclosed tag\");",
+    "to": "",
+    "tests": ["packages/assess/test/opened-bank-cleaning.test.ts"]
+  },
+  {
+    "label": "S5 GIFT marks a question [plain] only for a stem that needs it, not for a < in an answer or its feedback",
+    "file": "packages/assess/src/export/gift.ts",
+    "from": "(needsFormatTag || shown.some((t) => t.includes(\"<\")))",
+    "to": "needsFormatTag",
+    "tests": ["packages/assess/test/export-markup-words.test.ts"]
+  },
+  {
+    "label": "S6 GIFT writes an answer beside an [html] stem without escaping it",
+    "file": "packages/assess/src/export/gift.ts",
+    "from": "const asHtml = (words: string): string => (formatted && inFormat ? escapeHtml(words) : words);",
+    "to": "const asHtml = (words: string): string => words;",
+    "tests": ["packages/assess/test/export-markup-words.test.ts"]
+  },
+  {
+    "label": "S7 the Brightspace CSV writes words like a tag as they are",
+    "file": "packages/assess/src/export/d2l-csv.ts",
+    "from": "const shownCells = (text: string): string[] => (text.includes(\"<\") ? [escapeHtml(text), \"HTML\"] : [text]);",
+    "to": "const shownCells = (text: string): string[] => [text];",
+    "tests": ["packages/assess/test/export-markup-words.test.ts"]
+  },
+  {
+    "label": "S8 the Blackboard upload writes words like a tag as they are",
+    "file": "packages/assess/src/export/blackboard-upload.ts",
+    "from": "const shown = (text: string): string => (text.includes(\"<\") || ENTITY.test(text) ? escapeHtml(text) : text);",
+    "to": "const shown = (text: string): string => text;",
+    "tests": ["packages/assess/test/export-markup-words.test.ts"]
+  },
+  {
+    "label": "S9 the GIFT reader takes an answer of an [html] question as plain words, so an escaped answer comes back escaped",
+    "file": "packages/assess/src/import/gift.ts",
+    "from": "const inFormat = (words: string): string => (format === \"html\" ? decodeEntities(words) : words);",
+    "to": "const inFormat = (words: string): string => words;",
+    "tests": ["packages/assess/test/export-markup-words.test.ts"]
+  },
+  {
+    "label": "S10 the Blackboard reader does not decode the stem, so an escaped stem comes back escaped",
+    "file": "packages/assess/src/import/blackboard-upload.ts",
+    "from": "plainToRich(stemText === \"\" ? \"(no question text in the source)\" : decodeEntities(stemText))",
+    "to": "plainToRich(stemText === \"\" ? \"(no question text in the source)\" : stemText)",
+    "tests": ["packages/assess/test/export-markup-words.test.ts"]
+  }
+]

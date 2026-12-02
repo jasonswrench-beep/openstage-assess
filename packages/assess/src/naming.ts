@@ -8,7 +8,7 @@
 
 export const PRODUCT_NAME = "OpenAssess";
 export const PACKAGE_NAME = "@openstage/assess";
-export const ENGINE_VERSION = "0.1.0";
+export const ENGINE_VERSION = "1.0.0";
 
 /** File extension for a bank, with the leading dot. */
 export const BANK_EXTENSION = ".openassess";

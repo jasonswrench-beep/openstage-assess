@@ -1,6 +1,6 @@
 {
   "name": "@openstage/app",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "The OpenAssess app: a small local server that puts the engine behind a web interface, shown in a browser or in the Tauri window.",
   "license": "Apache-2.0",

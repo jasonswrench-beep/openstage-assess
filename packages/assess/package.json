@@ -1,6 +1,6 @@
 {
   "name": "@openstage/assess",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "The OpenAssess engine: the open question model, the bank container, importers, quality findings, and the frozen read contract for OpenStage Author and OpenStage Scroll.",
   "license": "Apache-2.0",
   "author": "Jason S. Wrench",
