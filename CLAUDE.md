@@ -741,7 +741,7 @@ These are the author's standing rules (17 November 2026), and they hold for ever
   in `tools/release/README.md`.
 
 What came before these rules was rewritten on 17 November 2026, at the author's word. Of the first 200 commits, 192 carried a
-`Co-Authored-By` line and 38 were made under another name or address (34 as `jasonswrench-beep <jasonswrench@gmail.com>`, 2 as
+`Co-Authored-By` line and 38 were made under another name or address (34 as `jasonswrench-beep` with a personal address, 2 as
 `Jason S. Wrench`, 1 as `Jason Wrench <noreply@anthropic.com>` and 1 as `Claude`). All 202 commits up to then are now made as the one
 identity with no such line, with the same files, dates and parents, and the 26 release tags were moved to the new commit of the one
 each named (the ruleset below was turned off for that push and on again). Every hash written before that day names an old commit:
