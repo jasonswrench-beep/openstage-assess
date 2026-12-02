@@ -1,6 +1,6 @@
 [package]
 name = "openassess-shell"
-version = "1.0.0"
+version = "1.0.1"
 description = "The OpenAssess window: a Tauri shell around the app's local server"
 authors = ["Jason S. Wrench"]
 license = "Apache-2.0"

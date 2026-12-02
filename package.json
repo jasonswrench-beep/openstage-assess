@@ -1,7 +1,7 @@
 {
   "name": "openassess",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "OpenAssess: a free desktop tool for writing, importing, organizing, and exporting assessment questions.",
   "license": "Apache-2.0",
   "author": "Jason S. Wrench",

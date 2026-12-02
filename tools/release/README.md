@@ -68,7 +68,9 @@ commands are written for Git Bash; PowerShell is named where it differs).
 3. `node tools/release/smoke-installed.mjs`: starts the app with the Node and the files the installer carries and drives it as the
    window would. Every line must start with `ok`. Each release adds a block for what it changed; add yours. To try the script itself
    against the committed files before there is a build, run it with `OPENASSESS_SMOKE_SOURCE=1` (that says nothing about an installer;
-   in PowerShell set `$env:OPENASSESS_SMOKE_SOURCE = "1"` first). It uses port 47321.
+   in PowerShell set `$env:OPENASSESS_SMOKE_SOURCE = "1"` first). It uses port 47321. `npm test` runs it that way
+   (`packages/app/test/smoke-source.test.ts`), because 1.0.0 was built and signed and then failed here on a check that had gone stale
+   when a message was reworded on purpose: a check that no longer matches the app now fails before anything is tagged.
 4. The SHA-256 file is written by the build, as `<hash> *<installer file name>`, the hash in lower case. To check it by hand:
    `(Get-FileHash -Algorithm SHA256 '<installer>').Hash.ToLower()` in PowerShell.
 

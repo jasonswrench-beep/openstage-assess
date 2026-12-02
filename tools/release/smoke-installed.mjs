@@ -230,7 +230,7 @@ try {
   const cellBody = await cell.json();
   check("a recipe with a rule on two axes was kept, with its other value shown", cell.status === 200 && JSON.stringify(cellBody.blueprint?.rules?.[0]?.and) === JSON.stringify([{ axis: "status", value: "draft" }]) && cellBody.blueprint?.rules?.[1]?.count === 2, String(cell.status) + " " + JSON.stringify(cellBody).slice(0, 160));
   const cellDraw = await (await send("POST", `${bp10}/${cellBody.blueprint?.id}/draw`, { chosen: [] })).json();
-  check("drawing it took the one cell that has a question, and said which cell came out short", cellDraw.ids?.length === 1 && cellDraw.short === 2 && /type essay and status draft: wanted 2, took 0/.test((cellDraw.notes ?? []).join(" ")) && JSON.stringify(cellDraw.rules?.[0]?.and) === JSON.stringify([{ axis: "status", value: "draft" }]), JSON.stringify(cellDraw).slice(0, 220));
+  check("drawing it took the one cell that has a question, and said which cell came out short", cellDraw.ids?.length === 1 && cellDraw.short === 2 && /kind of question is essay and status is draft: wanted 2, took 0/.test((cellDraw.notes ?? []).join(" ")) && JSON.stringify(cellDraw.rules?.[0]?.and) === JSON.stringify([{ axis: "status", value: "draft" }]), JSON.stringify(cellDraw).slice(0, 220));
   const impossible = await send("POST", bp10, { name: "Smoke impossible", rules: [{ axis: "chapter", value: "1", count: 1, and: [{ axis: "chapter", value: "2" }] }] });
   check("a rule that could never take a question is refused in words and nothing is kept", impossible.status === 400 && /one chapter.*could never take a question/.test((await impossible.json()).error ?? ""), String(impossible.status));
   const kept10 = await (await send("GET", bp10)).json();
