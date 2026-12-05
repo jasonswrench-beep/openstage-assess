@@ -1,6 +1,6 @@
 [package]
 name = "openassess-shell"
-version = "1.0.1"
+version = "1.0.2"
 description = "The OpenAssess window: a Tauri shell around the app's local server"
 authors = ["Jason S. Wrench"]
 license = "Apache-2.0"
@@ -15,8 +15,10 @@ tauri = { version = "2", features = [] }
 
 # The system's Save dialog, for a file the window is asked to download. Nothing in the page can call it: the shell shows it
 # when the window starts a download, which is the one place a person asks for a file to be saved.
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 rfd = { version = "0.16", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
 # Opening a page of OpenAssess's releases in the person's own browser (ShellExecuteW), from Check for updates. The same version
 # Tauri already uses, so nothing more is fetched.
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

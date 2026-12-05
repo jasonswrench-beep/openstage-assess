@@ -24,7 +24,7 @@ use tauri::{Manager, RunEvent, Url, WebviewWindowBuilder};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use tauri::webview::DownloadEvent;
 
 /// The server, kept so that it can be stopped when the window goes.
@@ -161,7 +161,19 @@ fn open_in_browser(url: &Url) {
     });
 }
 
-#[cfg(not(windows))]
+/// On a Mac, the same with `open`, which hands the address to the person's default browser. The address is one argument.
+#[cfg(target_os = "macos")]
+fn open_in_browser(url: &Url) {
+    if !is_release_page(url) {
+        return;
+    }
+    match Command::new("/usr/bin/open").arg(url.as_str()).spawn() {
+        Ok(_) => note("a release page was opened in the browser"),
+        Err(_) => note("the Mac could not open the release page in the browser"),
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn open_in_browser(_url: &Url) {}
 
 /// What the window does when it is asked to go somewhere: its own pages are let through, a release page is opened in the browser
@@ -189,7 +201,7 @@ fn say(window: &tauri::WebviewWindow, message: &str) {
 
 /// The place a person chose for a file, kept for the moment between the Save dialog and the download that follows it: the
 /// address that was asked for, and where it is to go.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 type Chosen = Arc<Mutex<Option<(String, PathBuf)>>>;
 
 /// What to do when the window is asked to download something.
@@ -202,7 +214,10 @@ type Chosen = Arc<Mutex<Option<(String, PathBuf)>>>;
 /// chosen the same address is asked for again; that second request is let through, to the place that was chosen. Closing the
 /// dialog drops the download. Only this app's own files are offered a dialog; anything else the window is asked to download is
 /// declined.
-#[cfg(windows)]
+///
+/// On a Mac the dialog is shown on the main thread, where macOS requires it, from a task queued there (not from inside the
+/// download event), and the same second request then goes through.
+#[cfg(any(windows, target_os = "macos"))]
 fn on_download(webview: tauri::Webview, event: DownloadEvent<'_>, chosen: &Chosen) -> bool {
     let DownloadEvent::Requested { url, destination } = event else {
         return true;
@@ -231,7 +246,7 @@ fn on_download(webview: tauri::Webview, event: DownloadEvent<'_>, chosen: &Chose
     let window = webview.window();
     let again = webview.clone();
     let chosen = chosen.clone();
-    std::thread::spawn(move || {
+    let ask = move || {
         let mut dialog = rfd::FileDialog::new().set_title("Save a copy").set_file_name(name).set_parent(&window);
         if let Some(extension) = &extension {
             dialog = dialog.add_filter(format!("{} file", extension.to_uppercase()), &[extension.as_str()]);
@@ -246,7 +261,13 @@ fn on_download(webview: tauri::Webview, event: DownloadEvent<'_>, chosen: &Chose
             }
             None => note("the Save dialog was closed without saving"),
         }
-    });
+    };
+    #[cfg(windows)]
+    std::thread::spawn(ask);
+    #[cfg(target_os = "macos")]
+    if webview.app_handle().run_on_main_thread(ask).is_err() {
+        note("the Save dialog could not be shown");
+    }
     false
 }
 
@@ -273,7 +294,7 @@ fn main() {
                     navigate_to(&url, 0);
                     NewWindowResponse::Deny
                 });
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             let builder = {
                 let chosen: Chosen = Arc::new(Mutex::new(None));
                 builder.on_download(move |webview, event| on_download(webview, event, &chosen))

@@ -1,6 +1,6 @@
 {
   "name": "@openstage/app-shell",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "The OpenAssess desktop window: a Tauri shell around the app's local server. Not part of the npm workspaces, so installing the repository never fetches it.",
   "license": "Apache-2.0",

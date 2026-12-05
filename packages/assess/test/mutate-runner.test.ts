@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -135,7 +135,8 @@ async function until(check: () => boolean, ms: number, step = 50): Promise<boole
 
 /** A repository of one file and one test, with the runner copied in where it will look for its repository. */
 function smallRepo(options: { spec?: unknown; testFile?: string; files?: Record<string, string> } = {}): Made {
-  const repo = resolve(mkdtempSync(join(tmpdir(), "oa-mutate-test-")));
+  // realpath: on the Mac the temp folder is a link (/var -> /private/var), and the runner names its repository by the real path.
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), "oa-mutate-test-")));
   mkdirSync(join(repo, "tools", "release"), { recursive: true });
   copyFileSync(runner, join(repo, "tools", "release", "mutate.mjs"));
   copyFileSync(runAll, join(repo, "tools", "release", "mutate-all.mjs"));

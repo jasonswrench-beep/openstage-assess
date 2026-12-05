@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "OpenAssess",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "identifier": "org.openstage.assess",
   "build": {
     "frontendDist": "../dist"
@@ -28,13 +28,16 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.icns"],
     "resources": ["resources/**/*"],
     "publisher": "OpenStage",
     "copyright": "Licensed under the Apache License 2.0",
     "category": "Education",
     "shortDescription": "Write, import, organise and export assessment questions.",
     "longDescription": "OpenAssess turns a Word test bank into an LMS-ready quiz without retyping. It reads Word, Excel, CSV, PDF, text, Aiken and GIFT files, shows what it found beside the lines it came from, lets you repair what needs it, and writes Moodle XML, GIFT, a Brightspace question library file, a QTI 1.2 package for Brightspace and Canvas, a Blackboard upload file, a question spreadsheet, and printed tests as Word and PDF.",
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
     "windows": {
       "webviewInstallMode": { "type": "embedBootstrapper" },
       "nsis": {

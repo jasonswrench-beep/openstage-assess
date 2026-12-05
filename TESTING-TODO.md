@@ -4,6 +4,17 @@ Everything that a program can check is checked by the tests (`npm test`), the ac
 mutation runs, and is not listed here. This is what is left: what needs Word on screen, a person's eye, or a decision. Each
 item says what has been run and what has not. Items are removed when done, with the date.
 
+## The Mac version (1.0.2, 2026-12-05)
+
+Built, signed and notarized on GitHub's Mac runner (`.github/workflows/mac.yml`), where the tests ran. No person has opened it on a Mac.
+
+- [ ] **Open the .dmg on a Mac with Apple silicon** and drag OpenAssess to Applications. It should open without a warning,
+  and the window title should name 1.0.2.
+- [ ] **Import a Word test bank and export it** (Moodle XML and a printed test). The Save dialog should open with the name
+  filled in, and the file should be where you chose. This is the one part of the window written new for the Mac.
+- [ ] **Show in folder** should open the Finder on the file. **Check for updates** should open the releases page in the browser.
+- [ ] **VoiceOver** on the menus and one dialog.
+
 ## Needs Word, on a Windows machine
 
 - [ ] **Run `Check OpenAssess.cmd` by double-click, once, and look at the window.** The whole file was run through `cmd.exe` on
